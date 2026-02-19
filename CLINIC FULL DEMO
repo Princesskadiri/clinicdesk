@@ -1,0 +1,747 @@
+import { useState, useEffect, useRef } from "react";
+
+// ─── DEMO DATA ───────────────────────────────────────────────────────────────
+const DEMO = {
+  clinic: { name: "Klinik Demo Sdn Bhd", address: "No. 5, Jalan Utama, Taman Maju, KL", phone: "03-1234 5678", hours: "Mon-Fri: 8:30am-5:30pm | Sat: 8:30am-1:00pm" },
+  credentials: { email: "admin@klinicdemo.com", password: "demo1234" },
+  doctors: [
+    { id: 1, name: "Dr. Ahmad Faiz", gender: "male", spec: "General Practitioner", available: true },
+    { id: 2, name: "Dr. Lim Wei Shan", gender: "female", spec: "General Practitioner", available: true },
+    { id: 3, name: "Dr. Farah Izzati", gender: "female", spec: "Pediatrician", available: false },
+  ],
+  appointments: [
+    { id: 1, patient: "Ahmad Rizal", phone: "012-3456789", doctor: "Dr. Ahmad Faiz", date: "Mon, 24 Feb", time: "9:00am", status: "confirmed", source: "ai_whatsapp", reminder: true, visited: true },
+    { id: 2, patient: "Siti Nora", phone: "011-9876543", doctor: "Dr. Lim Wei Shan", date: "Mon, 24 Feb", time: "10:30am", status: "confirmed", source: "manual", reminder: false, visited: false },
+    { id: 3, patient: "Tan Wei Ming", phone: "016-5554433", doctor: "Dr. Ahmad Faiz", date: "Tue, 25 Feb", time: "9:00am", status: "pending", source: "ai_whatsapp", reminder: false, visited: false },
+    { id: 4, patient: "Priya Nair", phone: "019-7778899", doctor: "Dr. Farah Izzati", date: "Mon, 24 Feb", time: "2:00pm", status: "no-show", source: "ai_whatsapp", reminder: true, visited: false },
+    { id: 5, patient: "Razif Hamdan", phone: "017-1122334", doctor: "Dr. Lim Wei Shan", date: "Wed, 26 Feb", time: "11:00am", status: "confirmed", source: "manual", reminder: false, visited: false },
+  ],
+  patients: [
+    { id: 1, name: "Ahmad Rizal", phone: "012-3456789", ic: "900101-01-1234", dob: "1 Jan 1990", gender: "Male", visits: 5, last: "24 Feb 2026" },
+    { id: 2, name: "Siti Nora", phone: "011-9876543", ic: "920505-02-5678", dob: "5 May 1992", gender: "Female", visits: 3, last: "24 Feb 2026" },
+    { id: 3, name: "Tan Wei Ming", phone: "016-5554433", ic: "850312-03-9012", dob: "12 Mar 1985", gender: "Male", visits: 8, last: "20 Jan 2026" },
+    { id: 4, name: "Priya Nair", phone: "019-7778899", ic: "951118-04-3456", dob: "18 Nov 1995", gender: "Female", visits: 2, last: "24 Feb 2026" },
+    { id: 5, name: "Razif Hamdan", phone: "017-1122334", ic: "880724-05-7890", dob: "24 Jul 1988", gender: "Male", visits: 1, last: "—" },
+  ],
+  conversations: [
+    { id: 1, name: "Ahmad Rizal", phone: "012-3456789", last: "Terima kasih doktor!", time: "10:23am", label: "green", unread: 0, mode: "ai" },
+    { id: 2, name: "Siti Nora", phone: "011-9876543", last: "Boleh reschedule tak?", time: "9:45am", label: "yellow", unread: 2, mode: "human" },
+    { id: 3, name: "Tan Wei Ming", phone: "016-5554433", last: "Ok confirmed!", time: "9:12am", label: "green", unread: 0, mode: "ai" },
+    { id: 4, name: "Priya Nair", phone: "019-7778899", last: "Emergency! Sakit teruk", time: "8:30am", label: "red", unread: 1, mode: "ai" },
+  ],
+  messages: {
+    1: [
+      { from: "patient", text: "Hi saya nak buat temujanji", time: "9:00am" },
+      { from: "ai", text: "Selamat datang ke Klinik Demo! Saya Lisa. Adakah anda ada pilihan jantina doktor?\n1️⃣ Doktor lelaki\n2️⃣ Doktor perempuan\n3️⃣ Tiada pilihan", time: "9:00am" },
+      { from: "patient", text: "1", time: "9:01am" },
+      { from: "ai", text: "Doktor lelaki tersedia:\n👨‍⚕️ Dr. Ahmad Faiz\n\nSila pilih tarikh:\n1️⃣ Isnin, 24 Feb\n2️⃣ Selasa, 25 Feb", time: "9:01am" },
+      { from: "patient", text: "Isnin", time: "9:02am" },
+      { from: "ai", text: "Slot tersedia Isnin, 24 Feb:\n1️⃣ 9:00am\n2️⃣ 10:00am\n3️⃣ 11:00am", time: "9:02am" },
+      { from: "patient", text: "9am", time: "9:03am" },
+      { from: "ai", text: "✅ Temujanji berjaya dibuat!\n\n👨‍⚕️ Dr. Ahmad Faiz\n📅 Isnin, 24 Feb\n🕐 9:00am\n\nPeringatan akan dihantar 24 jam sebelum. Sampai jumpa!", time: "9:03am" },
+      { from: "patient", text: "Terima kasih doktor!", time: "10:23am" },
+    ],
+    2: [
+      { from: "patient", text: "Hello, boleh reschedule appointment saya?", time: "9:40am" },
+      { from: "ai", text: "Hi! Saya semak temujanji anda... Anda ada temujanji dengan Dr. Lim Wei Shan pada Isnin 24 Feb jam 10:30am. Anda ingin reschedule ke tarikh lain?", time: "9:41am" },
+      { from: "patient", text: "Boleh reschedule tak?", time: "9:45am" },
+    ],
+    4: [
+      { from: "patient", text: "Emergency! Sakit teruk, perlu jumpa doktor segera!", time: "8:30am" },
+      { from: "ai", text: "⚠️ Saya faham anda memerlukan bantuan segera. Saya memaklumkan kakitangan klinik sekarang. Sila tunggu sebentar.\n\nJika keadaan kritikal, sila hubungi 999.", time: "8:30am" },
+    ],
+  },
+  reminders: [
+    { id: 1, patient: "Ahmad Rizal", phone: "012-3456789", type: "24hr Reminder", status: "delivered", time: "Yesterday 8:00am", apt: "Mon 24 Feb, 9:00am" },
+    { id: 2, patient: "Priya Nair", phone: "019-7778899", type: "No-Show Follow-Up", status: "delivered", time: "Today 10:00am", apt: "Mon 24 Feb, 2:00pm" },
+    { id: 3, patient: "Siti Nora", phone: "011-9876543", type: "24hr Reminder", status: "pending", time: "Scheduled: Today 8pm", apt: "Mon 24 Feb, 10:30am" },
+    { id: 4, patient: "Tan Wei Ming", phone: "016-5554433", type: "24hr Reminder", status: "pending", time: "Scheduled: Tomorrow 8am", apt: "Tue 25 Feb, 9:00am" },
+  ],
+};
+
+// ─── HELPERS ─────────────────────────────────────────────────────────────────
+const statusColor = s => ({ confirmed: "#16a34a", pending: "#d97706", "no-show": "#dc2626", cancelled: "#dc2626" }[s] || "#6b7280");
+const statusBg = s => ({ confirmed: "#f0fdf4", pending: "#fffbeb", "no-show": "#fef2f2", cancelled: "#fef2f2" }[s] || "#f9fafb");
+const labelColor = l => ({ green: "#16a34a", red: "#dc2626", yellow: "#d97706", grey: "#6b7280" }[l] || "#16a34a");
+const reminderColor = s => ({ delivered: "#16a34a", pending: "#d97706", failed: "#dc2626" }[s] || "#6b7280");
+
+function Avatar({ name, size = 36, color = "#2563eb" }) {
+  return (
+    <div style={{ width: size, height: size, borderRadius: "50%", background: color, display: "flex", alignItems: "center", justifyContent: "center", color: "white", fontWeight: 700, fontSize: size * 0.38, flexShrink: 0 }}>
+      {name?.charAt(0).toUpperCase()}
+    </div>
+  );
+}
+
+function Badge({ text, color, bg }) {
+  return <span style={{ background: bg, color, padding: "2px 10px", borderRadius: 20, fontSize: 11, fontWeight: 600, border: `1px solid ${color}22` }}>{text}</span>;
+}
+
+// ─── LOGIN PAGE ───────────────────────────────────────────────────────────────
+function LoginPage({ onLogin }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [showPw, setShowPw] = useState(false);
+
+  const handleLogin = () => {
+    setError("");
+    if (!email || !password) { setError("Please enter your email and password."); return; }
+    setLoading(true);
+    setTimeout(() => {
+      if (email === DEMO.credentials.email && password === DEMO.credentials.password) {
+        onLogin();
+      } else {
+        setError("Invalid email or password. Try: admin@klinicdemo.com / demo1234");
+        setLoading(false);
+      }
+    }, 1200);
+  };
+
+  return (
+    <div style={{ minHeight: "100vh", background: "linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 50%, #f0fdf4 100%)", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "'Segoe UI', sans-serif", padding: 16 }}>
+      <div style={{ width: "100%", maxWidth: 420 }}>
+        {/* Logo */}
+        <div style={{ textAlign: "center", marginBottom: 32 }}>
+          <div style={{ width: 64, height: 64, borderRadius: 16, background: "linear-gradient(135deg, #2563eb, #16a34a)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 32, margin: "0 auto 16px" }}>🏥</div>
+          <div style={{ fontSize: 28, fontWeight: 800, color: "#1e293b" }}>ReceptAI</div>
+          <div style={{ color: "#64748b", fontSize: 14, marginTop: 4 }}>AI Receptionist for Malaysian Clinics</div>
+        </div>
+
+        {/* Card */}
+        <div style={{ background: "white", borderRadius: 20, padding: 32, boxShadow: "0 4px 24px rgba(0,0,0,0.08)", border: "1px solid #e2e8f0" }}>
+          <div style={{ fontSize: 20, fontWeight: 700, color: "#1e293b", marginBottom: 4 }}>Welcome back 👋</div>
+          <div style={{ color: "#64748b", fontSize: 14, marginBottom: 24 }}>Sign in to your clinic dashboard</div>
+
+          {error && (
+            <div style={{ background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 10, padding: "10px 14px", marginBottom: 16, color: "#dc2626", fontSize: 13 }}>
+              ⚠️ {error}
+            </div>
+          )}
+
+          <div style={{ marginBottom: 16 }}>
+            <label style={{ display: "block", color: "#374151", fontSize: 13, fontWeight: 600, marginBottom: 6 }}>Email Address</label>
+            <input value={email} onChange={e => setEmail(e.target.value)} onKeyDown={e => e.key === "Enter" && handleLogin()}
+              placeholder="admin@klinicdemo.com" type="email"
+              style={{ width: "100%", padding: "10px 14px", borderRadius: 10, border: "1.5px solid #e2e8f0", fontSize: 14, outline: "none", boxSizing: "border-box", color: "#1e293b", transition: "border 0.2s" }}
+              onFocus={e => e.target.style.border = "1.5px solid #2563eb"}
+              onBlur={e => e.target.style.border = "1.5px solid #e2e8f0"}
+            />
+          </div>
+
+          <div style={{ marginBottom: 24 }}>
+            <label style={{ display: "block", color: "#374151", fontSize: 13, fontWeight: 600, marginBottom: 6 }}>Password</label>
+            <div style={{ position: "relative" }}>
+              <input value={password} onChange={e => setPassword(e.target.value)} onKeyDown={e => e.key === "Enter" && handleLogin()}
+                placeholder="••••••••" type={showPw ? "text" : "password"}
+                style={{ width: "100%", padding: "10px 40px 10px 14px", borderRadius: 10, border: "1.5px solid #e2e8f0", fontSize: 14, outline: "none", boxSizing: "border-box", color: "#1e293b" }}
+                onFocus={e => e.target.style.border = "1.5px solid #2563eb"}
+                onBlur={e => e.target.style.border = "1.5px solid #e2e8f0"}
+              />
+              <button onClick={() => setShowPw(!showPw)} style={{ position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", cursor: "pointer", fontSize: 16, color: "#94a3b8" }}>
+                {showPw ? "🙈" : "👁️"}
+              </button>
+            </div>
+          </div>
+
+          <button onClick={handleLogin} disabled={loading}
+            style={{ width: "100%", padding: "12px", borderRadius: 12, border: "none", background: loading ? "#94a3b8" : "linear-gradient(135deg, #2563eb, #1d4ed8)", color: "white", fontSize: 15, fontWeight: 700, cursor: loading ? "not-allowed" : "pointer", transition: "all 0.2s" }}>
+            {loading ? "Signing in..." : "Sign In →"}
+          </button>
+
+          <div style={{ marginTop: 20, padding: "12px 14px", background: "#f8fafc", borderRadius: 10, border: "1px solid #e2e8f0" }}>
+            <div style={{ color: "#64748b", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>DEMO CREDENTIALS</div>
+            <div style={{ color: "#374151", fontSize: 12 }}>📧 admin@klinicdemo.com</div>
+            <div style={{ color: "#374151", fontSize: 12 }}>🔑 demo1234</div>
+          </div>
+        </div>
+
+        <div style={{ textAlign: "center", marginTop: 20, color: "#94a3b8", fontSize: 12 }}>
+          🔒 Secured & PDPA Compliant • ReceptAI © 2026
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── SIDEBAR ──────────────────────────────────────────────────────────────────
+const NAV = [
+  { id: "dashboard", icon: "📊", label: "Dashboard" },
+  { id: "appointments", icon: "📅", label: "Appointments" },
+  { id: "inbox", icon: "💬", label: "WhatsApp Inbox" },
+  { id: "patients", icon: "👥", label: "Patients" },
+  { id: "reminders", icon: "🔔", label: "Reminders" },
+];
+
+function Sidebar({ active, setActive, onLogout, collapsed }) {
+  return (
+    <div style={{ width: collapsed ? 64 : 220, background: "#1e293b", display: "flex", flexDirection: "column", transition: "width 0.3s", flexShrink: 0 }}>
+      <div style={{ padding: collapsed ? "20px 0" : "20px 16px", borderBottom: "1px solid #334155" }}>
+        {!collapsed && (
+          <>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <div style={{ width: 36, height: 36, borderRadius: 10, background: "linear-gradient(135deg,#2563eb,#16a34a)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18, flexShrink: 0 }}>🏥</div>
+              <div>
+                <div style={{ color: "white", fontWeight: 800, fontSize: 14 }}>ReceptAI</div>
+                <div style={{ color: "#94a3b8", fontSize: 10 }}>Clinic Dashboard</div>
+              </div>
+            </div>
+            <div style={{ marginTop: 12, padding: "8px 10px", background: "#334155", borderRadius: 8 }}>
+              <div style={{ color: "white", fontSize: 12, fontWeight: 600 }}>{DEMO.clinic.name}</div>
+              <div style={{ color: "#16a34a", fontSize: 10, marginTop: 2 }}>● Active — AI On</div>
+            </div>
+          </>
+        )}
+        {collapsed && <div style={{ textAlign: "center", fontSize: 22 }}>🏥</div>}
+      </div>
+
+      <nav style={{ flex: 1, padding: "12px 8px" }}>
+        {NAV.map(n => (
+          <div key={n.id} onClick={() => setActive(n.id)}
+            style={{ display: "flex", alignItems: "center", gap: 10, padding: collapsed ? "10px 0" : "10px 12px", borderRadius: 10, marginBottom: 4, cursor: "pointer", background: active === n.id ? "#2563eb" : "transparent", justifyContent: collapsed ? "center" : "flex-start", transition: "background 0.2s" }}
+            onMouseEnter={e => { if (active !== n.id) e.currentTarget.style.background = "#334155"; }}
+            onMouseLeave={e => { if (active !== n.id) e.currentTarget.style.background = "transparent"; }}>
+            <span style={{ fontSize: 18 }}>{n.icon}</span>
+            {!collapsed && <span style={{ color: active === n.id ? "white" : "#94a3b8", fontSize: 13, fontWeight: active === n.id ? 600 : 400 }}>{n.label}</span>}
+            {!collapsed && n.id === "inbox" && <div style={{ marginLeft: "auto", background: "#dc2626", color: "white", borderRadius: "50%", width: 18, height: 18, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10, fontWeight: 700 }}>3</div>}
+          </div>
+        ))}
+      </nav>
+
+      <div style={{ padding: "12px 8px", borderTop: "1px solid #334155" }}>
+        <div onClick={onLogout}
+          style={{ display: "flex", alignItems: "center", gap: 10, padding: collapsed ? "10px 0" : "10px 12px", borderRadius: 10, cursor: "pointer", justifyContent: collapsed ? "center" : "flex-start" }}
+          onMouseEnter={e => e.currentTarget.style.background = "#334155"}
+          onMouseLeave={e => e.currentTarget.style.background = "transparent"}>
+          <span style={{ fontSize: 18 }}>🚪</span>
+          {!collapsed && <span style={{ color: "#94a3b8", fontSize: 13 }}>Sign Out</span>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── DASHBOARD HOME ───────────────────────────────────────────────────────────
+function DashboardHome({ setActive }) {
+  const stats = [
+    { label: "Today's Appointments", value: 5, icon: "📅", color: "#2563eb", bg: "#eff6ff", change: "+2 from yesterday" },
+    { label: "Active Patients", value: 5, icon: "👥", color: "#16a34a", bg: "#f0fdf4", change: "+1 this week" },
+    { label: "Reminders Sent", value: 2, icon: "🔔", color: "#d97706", bg: "#fffbeb", change: "Auto-sent today" },
+    { label: "No-Shows Today", value: 1, icon: "⚠️", color: "#dc2626", bg: "#fef2f2", change: "Follow-up sent" },
+  ];
+
+  return (
+    <div style={{ padding: 24, overflowY: "auto", flex: 1 }}>
+      <div style={{ marginBottom: 24 }}>
+        <div style={{ fontSize: 22, fontWeight: 800, color: "#1e293b" }}>Good morning! 👋</div>
+        <div style={{ color: "#64748b", fontSize: 14, marginTop: 2 }}>Monday, 24 February 2026 • {DEMO.clinic.name}</div>
+      </div>
+
+      {/* Stats */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 16, marginBottom: 24 }}>
+        {stats.map(s => (
+          <div key={s.label} style={{ background: "white", borderRadius: 16, padding: 20, border: "1px solid #e2e8f0", boxShadow: "0 1px 4px rgba(0,0,0,0.04)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+              <div>
+                <div style={{ color: "#64748b", fontSize: 12, fontWeight: 600, marginBottom: 8 }}>{s.label.toUpperCase()}</div>
+                <div style={{ fontSize: 32, fontWeight: 800, color: "#1e293b" }}>{s.value}</div>
+                <div style={{ color: s.color, fontSize: 11, marginTop: 4 }}>{s.change}</div>
+              </div>
+              <div style={{ width: 44, height: 44, borderRadius: 12, background: s.bg, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22 }}>{s.icon}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* AI Status */}
+      <div style={{ background: "linear-gradient(135deg, #f0fdf4, #dcfce7)", border: "1px solid #86efac", borderRadius: 16, padding: 20, marginBottom: 24, display: "flex", alignItems: "center", gap: 16 }}>
+        <div style={{ width: 48, height: 48, borderRadius: 12, background: "#16a34a", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24 }}>🤖</div>
+        <div style={{ flex: 1 }}>
+          <div style={{ fontWeight: 700, color: "#15803d", fontSize: 15 }}>AI Receptionist is Active</div>
+          <div style={{ color: "#16a34a", fontSize: 13, marginTop: 2 }}>Lisa is handling all WhatsApp messages automatically 24/7</div>
+        </div>
+        <div style={{ background: "#16a34a", color: "white", padding: "6px 16px", borderRadius: 20, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>Manage</div>
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+        {/* Today's appointments */}
+        <div style={{ background: "white", borderRadius: 16, padding: 20, border: "1px solid #e2e8f0" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+            <div style={{ fontWeight: 700, color: "#1e293b", fontSize: 15 }}>Today's Schedule</div>
+            <div onClick={() => setActive("appointments")} style={{ color: "#2563eb", fontSize: 12, cursor: "pointer", fontWeight: 600 }}>View all →</div>
+          </div>
+          {DEMO.appointments.slice(0, 3).map(apt => (
+            <div key={apt.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid #f1f5f9" }}>
+              <Avatar name={apt.patient} size={32} color="#2563eb" />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 600, color: "#1e293b", fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{apt.patient}</div>
+                <div style={{ color: "#64748b", fontSize: 11 }}>{apt.time} • {apt.doctor.split(" ").slice(-1)}</div>
+              </div>
+              <Badge text={apt.status} color={statusColor(apt.status)} bg={statusBg(apt.status)} />
+            </div>
+          ))}
+        </div>
+
+        {/* Quick actions */}
+        <div style={{ background: "white", borderRadius: 16, padding: 20, border: "1px solid #e2e8f0" }}>
+          <div style={{ fontWeight: 700, color: "#1e293b", fontSize: 15, marginBottom: 16 }}>Quick Actions</div>
+          {[
+            { icon: "📅", label: "New Appointment", color: "#2563eb", action: "appointments" },
+            { icon: "💬", label: "View Inbox", color: "#16a34a", action: "inbox" },
+            { icon: "👥", label: "Add Patient", color: "#d97706", action: "patients" },
+            { icon: "🔔", label: "Send Reminder", color: "#7c3aed", action: "reminders" },
+          ].map(a => (
+            <div key={a.label} onClick={() => setActive(a.action)}
+              style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 12px", borderRadius: 10, marginBottom: 6, cursor: "pointer", border: "1px solid #f1f5f9", transition: "all 0.2s" }}
+              onMouseEnter={e => e.currentTarget.style.background = "#f8fafc"}
+              onMouseLeave={e => e.currentTarget.style.background = "white"}>
+              <div style={{ width: 36, height: 36, borderRadius: 10, background: a.color + "15", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>{a.icon}</div>
+              <span style={{ color: "#374151", fontSize: 13, fontWeight: 600 }}>{a.label}</span>
+              <span style={{ marginLeft: "auto", color: "#94a3b8" }}>→</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── APPOINTMENTS ─────────────────────────────────────────────────────────────
+function Appointments() {
+  const [apts, setApts] = useState(DEMO.appointments);
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState({ patient: "", phone: "", doctor: "Dr. Ahmad Faiz", date: "", time: "", reason: "" });
+  const [filter, setFilter] = useState("all");
+  const [success, setSuccess] = useState(false);
+
+  const filtered = filter === "all" ? apts : apts.filter(a => a.status === filter);
+
+  const handleBook = () => {
+    if (!form.patient || !form.date || !form.time) return;
+    const newApt = { id: Date.now(), ...form, status: "confirmed", source: "manual", reminder: false, visited: false };
+    setApts(p => [...p, newApt]);
+    setForm({ patient: "", phone: "", doctor: "Dr. Ahmad Faiz", date: "", time: "", reason: "" });
+    setShowForm(false);
+    setSuccess(true);
+    setTimeout(() => setSuccess(false), 3000);
+  };
+
+  return (
+    <div style={{ padding: 24, overflowY: "auto", flex: 1 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+        <div>
+          <div style={{ fontSize: 20, fontWeight: 800, color: "#1e293b" }}>Appointments</div>
+          <div style={{ color: "#64748b", fontSize: 13 }}>{apts.length} total appointments</div>
+        </div>
+        <button onClick={() => setShowForm(!showForm)}
+          style={{ background: "#2563eb", color: "white", border: "none", borderRadius: 12, padding: "10px 20px", fontSize: 13, fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", gap: 8 }}>
+          + New Appointment
+        </button>
+      </div>
+
+      {success && (
+        <div style={{ background: "#f0fdf4", border: "1px solid #86efac", borderRadius: 12, padding: "12px 16px", marginBottom: 16, color: "#16a34a", fontWeight: 600, fontSize: 13 }}>
+          ✅ Appointment booked successfully! Slot has been blocked.
+        </div>
+      )}
+
+      {/* New Appointment Form */}
+      {showForm && (
+        <div style={{ background: "white", borderRadius: 16, padding: 20, marginBottom: 20, border: "1px solid #e2e8f0", boxShadow: "0 4px 12px rgba(0,0,0,0.06)" }}>
+          <div style={{ fontWeight: 700, color: "#1e293b", fontSize: 15, marginBottom: 16 }}>📅 New Appointment</div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            {[
+              { label: "Patient Name *", key: "patient", placeholder: "Full name" },
+              { label: "Phone Number", key: "phone", placeholder: "012-3456789" },
+              { label: "Date *", key: "date", placeholder: "e.g. Mon, 24 Feb" },
+              { label: "Time *", key: "time", placeholder: "e.g. 10:00am" },
+            ].map(f => (
+              <div key={f.key}>
+                <label style={{ display: "block", color: "#374151", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>{f.label}</label>
+                <input value={form[f.key]} onChange={e => setForm(p => ({ ...p, [f.key]: e.target.value }))}
+                  placeholder={f.placeholder}
+                  style={{ width: "100%", padding: "8px 12px", borderRadius: 8, border: "1.5px solid #e2e8f0", fontSize: 13, outline: "none", boxSizing: "border-box" }} />
+              </div>
+            ))}
+            <div>
+              <label style={{ display: "block", color: "#374151", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Doctor</label>
+              <select value={form.doctor} onChange={e => setForm(p => ({ ...p, doctor: e.target.value }))}
+                style={{ width: "100%", padding: "8px 12px", borderRadius: 8, border: "1.5px solid #e2e8f0", fontSize: 13, outline: "none", boxSizing: "border-box" }}>
+                {DEMO.doctors.map(d => <option key={d.id}>{d.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label style={{ display: "block", color: "#374151", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Reason (optional)</label>
+              <input value={form.reason} onChange={e => setForm(p => ({ ...p, reason: e.target.value }))}
+                placeholder="e.g. Fever and cough"
+                style={{ width: "100%", padding: "8px 12px", borderRadius: 8, border: "1.5px solid #e2e8f0", fontSize: 13, outline: "none", boxSizing: "border-box" }} />
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
+            <button onClick={() => setShowForm(false)} style={{ flex: 1, padding: "10px", borderRadius: 10, border: "1px solid #e2e8f0", background: "white", color: "#64748b", cursor: "pointer", fontSize: 13 }}>Cancel</button>
+            <button onClick={handleBook} style={{ flex: 2, padding: "10px", borderRadius: 10, border: "none", background: "#2563eb", color: "white", cursor: "pointer", fontSize: 13, fontWeight: 700 }}>✓ Confirm Booking</button>
+          </div>
+        </div>
+      )}
+
+      {/* Filter */}
+      <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
+        {["all", "confirmed", "pending", "no-show"].map(f => (
+          <button key={f} onClick={() => setFilter(f)}
+            style={{ padding: "6px 14px", borderRadius: 20, border: "none", cursor: "pointer", fontSize: 12, fontWeight: 600, background: filter === f ? "#2563eb" : "#f1f5f9", color: filter === f ? "white" : "#64748b" }}>
+            {f === "all" ? "All" : f.charAt(0).toUpperCase() + f.slice(1)}
+          </button>
+        ))}
+      </div>
+
+      {/* Appointment cards */}
+      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        {filtered.map(apt => (
+          <div key={apt.id} style={{ background: "white", borderRadius: 14, padding: "16px 18px", border: "1px solid #e2e8f0", boxShadow: "0 1px 4px rgba(0,0,0,0.04)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <Avatar name={apt.patient} size={42} color="#2563eb" />
+              <div style={{ flex: 1 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+                  <div>
+                    <div style={{ fontWeight: 700, color: "#1e293b", fontSize: 14 }}>{apt.patient}</div>
+                    <div style={{ color: "#64748b", fontSize: 12, marginTop: 2 }}>{apt.phone}</div>
+                  </div>
+                  <Badge text={apt.status === "no-show" ? "No Show" : apt.status.charAt(0).toUpperCase() + apt.status.slice(1)} color={statusColor(apt.status)} bg={statusBg(apt.status)} />
+                </div>
+                <div style={{ display: "flex", gap: 16, marginTop: 8, flexWrap: "wrap" }}>
+                  <span style={{ color: "#64748b", fontSize: 12 }}>👨‍⚕️ {apt.doctor}</span>
+                  <span style={{ color: "#64748b", fontSize: 12 }}>📅 {apt.date}</span>
+                  <span style={{ color: "#2563eb", fontSize: 12, fontWeight: 600 }}>🕐 {apt.time}</span>
+                  <span style={{ color: "#64748b", fontSize: 12 }}>📱 {apt.source === "ai_whatsapp" ? "AI WhatsApp" : "Manual"}</span>
+                </div>
+                <div style={{ marginTop: 10, display: "flex", gap: 8 }}>
+                  <span style={{ background: apt.reminder ? "#f0fdf4" : "#fffbeb", color: apt.reminder ? "#16a34a" : "#d97706", padding: "3px 10px", borderRadius: 8, fontSize: 11, fontWeight: 600 }}>
+                    🔔 {apt.reminder ? "Reminder Sent" : "Reminder Pending"}
+                  </span>
+                  {!apt.reminder && (
+                    <button style={{ background: "#eff6ff", color: "#2563eb", border: "none", borderRadius: 8, padding: "3px 10px", cursor: "pointer", fontSize: 11, fontWeight: 600 }}>
+                      Send Now
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── WHATSAPP INBOX ───────────────────────────────────────────────────────────
+function Inbox() {
+  const [active, setActive] = useState(1);
+  const [convos, setConvos] = useState(DEMO.conversations);
+  const [input, setInput] = useState("");
+  const [msgs, setMsgs] = useState(DEMO.messages);
+  const endRef = useRef(null);
+
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [active, msgs]);
+
+  const activeConvo = convos.find(c => c.id === active);
+  const activeMessages = msgs[active] || [];
+
+  const sendMessage = () => {
+    if (!input.trim()) return;
+    const newMsg = { from: "staff", text: input, time: new Date().toLocaleTimeString("en-MY", { hour: "2-digit", minute: "2-digit", hour12: true }) };
+    setMsgs(p => ({ ...p, [active]: [...(p[active] || []), newMsg] }));
+    setConvos(p => p.map(c => c.id === active ? { ...c, last: input, mode: "human", label: "yellow" } : c));
+    setInput("");
+  };
+
+  const takeover = () => setConvos(p => p.map(c => c.id === active ? { ...c, mode: "human", label: "yellow" } : c));
+  const handback = () => setConvos(p => p.map(c => c.id === active ? { ...c, mode: "ai", label: "green" } : c));
+
+  return (
+    <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
+      {/* Conversation list */}
+      <div style={{ width: 280, borderRight: "1px solid #e2e8f0", display: "flex", flexDirection: "column", flexShrink: 0 }}>
+        <div style={{ padding: "16px", borderBottom: "1px solid #f1f5f9" }}>
+          <div style={{ fontWeight: 700, color: "#1e293b", fontSize: 15, marginBottom: 10 }}>WhatsApp Inbox</div>
+          <input placeholder="Search patients..." style={{ width: "100%", padding: "7px 12px", borderRadius: 8, border: "1.5px solid #e2e8f0", fontSize: 12, outline: "none", boxSizing: "border-box" }} />
+        </div>
+        <div style={{ overflowY: "auto", flex: 1 }}>
+          {convos.map(c => (
+            <div key={c.id} onClick={() => setActive(c.id)}
+              style={{ padding: "12px 16px", cursor: "pointer", background: active === c.id ? "#eff6ff" : "white", borderLeft: `3px solid ${active === c.id ? "#2563eb" : "transparent"}`, borderBottom: "1px solid #f8fafc" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <div style={{ position: "relative" }}>
+                  <Avatar name={c.name} size={38} color={c.label === "red" ? "#dc2626" : c.label === "yellow" ? "#d97706" : "#16a34a"} />
+                  <div style={{ position: "absolute", bottom: 0, right: 0, width: 10, height: 10, borderRadius: "50%", background: labelColor(c.label), border: "2px solid white" }} />
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between" }}>
+                    <span style={{ fontWeight: 600, color: "#1e293b", fontSize: 13 }}>{c.name}</span>
+                    <span style={{ color: "#94a3b8", fontSize: 10 }}>{c.time}</span>
+                  </div>
+                  <div style={{ color: "#64748b", fontSize: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", marginTop: 2 }}>{c.last}</div>
+                  <div style={{ marginTop: 3 }}>
+                    <span style={{ background: c.mode === "ai" ? "#f0fdf4" : "#fffbeb", color: c.mode === "ai" ? "#16a34a" : "#d97706", fontSize: 9, fontWeight: 700, padding: "1px 6px", borderRadius: 4 }}>
+                      {c.mode === "ai" ? "🤖 AI" : "👤 Staff"}
+                    </span>
+                  </div>
+                </div>
+                {c.unread > 0 && <div style={{ background: "#dc2626", color: "white", borderRadius: "50%", width: 18, height: 18, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10, fontWeight: 700 }}>{c.unread}</div>}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Chat view */}
+      <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+        {/* Chat header */}
+        <div style={{ padding: "12px 20px", borderBottom: "1px solid #e2e8f0", display: "flex", alignItems: "center", gap: 12, background: "white" }}>
+          <Avatar name={activeConvo?.name} size={40} color={activeConvo?.label === "red" ? "#dc2626" : "#2563eb"} />
+          <div style={{ flex: 1 }}>
+            <div style={{ fontWeight: 700, color: "#1e293b", fontSize: 14 }}>{activeConvo?.name}</div>
+            <div style={{ color: "#64748b", fontSize: 12 }}>{activeConvo?.phone}</div>
+          </div>
+          {activeConvo?.label === "red" && (
+            <div style={{ background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 8, padding: "4px 10px", color: "#dc2626", fontSize: 11, fontWeight: 700 }}>⚠️ FLAGGED</div>
+          )}
+          {activeConvo?.mode === "ai" ? (
+            <button onClick={takeover} style={{ background: "#2563eb", color: "white", border: "none", borderRadius: 8, padding: "7px 14px", cursor: "pointer", fontSize: 12, fontWeight: 700 }}>Take Over</button>
+          ) : (
+            <button onClick={handback} style={{ background: "#f0fdf4", color: "#16a34a", border: "1px solid #86efac", borderRadius: 8, padding: "7px 14px", cursor: "pointer", fontSize: 12, fontWeight: 700 }}>Hand Back to AI</button>
+          )}
+        </div>
+
+        {/* Mode banner */}
+        <div style={{ padding: "8px 20px", background: activeConvo?.mode === "ai" ? "#f0fdf4" : "#fffbeb", borderBottom: "1px solid #e2e8f0", display: "flex", alignItems: "center", gap: 8 }}>
+          <span style={{ fontSize: 14 }}>{activeConvo?.mode === "ai" ? "🤖" : "👤"}</span>
+          <span style={{ fontSize: 12, color: activeConvo?.mode === "ai" ? "#16a34a" : "#d97706", fontWeight: 600 }}>
+            {activeConvo?.mode === "ai" ? "AI Lisa is handling this conversation" : "You are handling this conversation"}
+          </span>
+        </div>
+
+        {/* Messages */}
+        <div style={{ flex: 1, overflowY: "auto", padding: "16px 20px", background: "#f8fafc" }}>
+          {activeMessages.map((m, i) => (
+            <div key={i} style={{ display: "flex", justifyContent: m.from === "patient" ? "flex-start" : "flex-end", marginBottom: 10 }}>
+              <div style={{ maxWidth: "70%" }}>
+                {m.from !== "patient" && (
+                  <div style={{ color: "#94a3b8", fontSize: 10, textAlign: "right", marginBottom: 2 }}>
+                    {m.from === "ai" ? "🤖 Lisa (AI)" : "👤 Staff"}
+                  </div>
+                )}
+                <div style={{ background: m.from === "patient" ? "white" : m.from === "ai" ? "#eff6ff" : "#f0fdf4", border: `1px solid ${m.from === "patient" ? "#e2e8f0" : m.from === "ai" ? "#bfdbfe" : "#86efac"}`, padding: "10px 14px", borderRadius: m.from === "patient" ? "12px 12px 12px 2px" : "12px 12px 2px 12px", fontSize: 13, color: "#1e293b", lineHeight: 1.5, whiteSpace: "pre-wrap" }}>
+                  {m.text}
+                </div>
+                <div style={{ color: "#94a3b8", fontSize: 10, textAlign: m.from === "patient" ? "left" : "right", marginTop: 2 }}>{m.time}</div>
+              </div>
+            </div>
+          ))}
+          <div ref={endRef} />
+        </div>
+
+        {/* Input */}
+        <div style={{ padding: "12px 20px", borderTop: "1px solid #e2e8f0", background: "white", display: "flex", gap: 10, alignItems: "center" }}>
+          <input value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => e.key === "Enter" && sendMessage()}
+            placeholder={activeConvo?.mode === "ai" ? "AI is handling — click Take Over to reply manually" : "Type your reply..."}
+            disabled={activeConvo?.mode === "ai"}
+            style={{ flex: 1, padding: "10px 14px", borderRadius: 10, border: "1.5px solid #e2e8f0", fontSize: 13, outline: "none", background: activeConvo?.mode === "ai" ? "#f8fafc" : "white", color: "#1e293b" }} />
+          <button onClick={sendMessage} disabled={activeConvo?.mode === "ai"}
+            style={{ width: 42, height: 42, borderRadius: "50%", background: activeConvo?.mode === "ai" ? "#e2e8f0" : "#2563eb", border: "none", cursor: activeConvo?.mode === "ai" ? "not-allowed" : "pointer", color: "white", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            ➤
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── PATIENTS ─────────────────────────────────────────────────────────────────
+function Patients() {
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState(null);
+  const filtered = DEMO.patients.filter(p => p.name.toLowerCase().includes(search.toLowerCase()) || p.phone.includes(search));
+
+  return (
+    <div style={{ padding: 24, overflowY: "auto", flex: 1 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+        <div>
+          <div style={{ fontSize: 20, fontWeight: 800, color: "#1e293b" }}>Patients</div>
+          <div style={{ color: "#64748b", fontSize: 13 }}>{DEMO.patients.length} registered patients</div>
+        </div>
+        <button style={{ background: "#2563eb", color: "white", border: "none", borderRadius: 12, padding: "10px 20px", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>+ Add Patient</button>
+      </div>
+
+      <input value={search} onChange={e => setSearch(e.target.value)}
+        placeholder="🔍 Search by name or phone number..."
+        style={{ width: "100%", padding: "10px 16px", borderRadius: 12, border: "1.5px solid #e2e8f0", fontSize: 13, outline: "none", marginBottom: 16, boxSizing: "border-box" }} />
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        {filtered.map(p => (
+          <div key={p.id} onClick={() => setSelected(selected?.id === p.id ? null : p)}
+            style={{ background: "white", borderRadius: 14, padding: "16px 18px", border: `1px solid ${selected?.id === p.id ? "#2563eb" : "#e2e8f0"}`, cursor: "pointer", boxShadow: "0 1px 4px rgba(0,0,0,0.04)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <Avatar name={p.name} size={44} color="#7c3aed" />
+              <div style={{ flex: 1 }}>
+                <div style={{ fontWeight: 700, color: "#1e293b", fontSize: 14 }}>{p.name}</div>
+                <div style={{ color: "#64748b", fontSize: 12, marginTop: 2 }}>📱 {p.phone} • {p.gender}</div>
+                <div style={{ display: "flex", gap: 12, marginTop: 6 }}>
+                  <span style={{ color: "#64748b", fontSize: 11 }}>🗓️ {p.visits} visits</span>
+                  <span style={{ color: "#64748b", fontSize: 11 }}>Last: {p.last}</span>
+                </div>
+              </div>
+              <div style={{ color: "#94a3b8", fontSize: 18 }}>{selected?.id === p.id ? "▲" : "▼"}</div>
+            </div>
+
+            {selected?.id === p.id && (
+              <div style={{ marginTop: 14, paddingTop: 14, borderTop: "1px solid #f1f5f9", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                {[
+                  { label: "IC Number", value: p.ic },
+                  { label: "Date of Birth", value: p.dob },
+                  { label: "Gender", value: p.gender },
+                  { label: "Total Visits", value: p.visits },
+                ].map(f => (
+                  <div key={f.label} style={{ background: "#f8fafc", borderRadius: 8, padding: "8px 12px" }}>
+                    <div style={{ color: "#94a3b8", fontSize: 10, fontWeight: 600, marginBottom: 2 }}>{f.label.toUpperCase()}</div>
+                    <div style={{ color: "#1e293b", fontSize: 13, fontWeight: 600 }}>{f.value}</div>
+                  </div>
+                ))}
+                <div style={{ gridColumn: "1/-1", display: "flex", gap: 8, marginTop: 4 }}>
+                  <button style={{ flex: 1, padding: "8px", borderRadius: 8, border: "none", background: "#eff6ff", color: "#2563eb", cursor: "pointer", fontSize: 12, fontWeight: 700 }}>📅 Book Appointment</button>
+                  <button style={{ flex: 1, padding: "8px", borderRadius: 8, border: "none", background: "#f0fdf4", color: "#16a34a", cursor: "pointer", fontSize: 12, fontWeight: 700 }}>💬 View Chats</button>
+                </div>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── REMINDERS ────────────────────────────────────────────────────────────────
+function Reminders() {
+  const [reminders, setReminders] = useState(DEMO.reminders);
+  const [sending, setSending] = useState(null);
+  const [sent, setSent] = useState([]);
+
+  const sendReminder = (id) => {
+    setSending(id);
+    setTimeout(() => {
+      setReminders(p => p.map(r => r.id === id ? { ...r, status: "delivered", time: "Just now" } : r));
+      setSent(p => [...p, id]);
+      setSending(null);
+    }, 1500);
+  };
+
+  return (
+    <div style={{ padding: 24, overflowY: "auto", flex: 1 }}>
+      <div style={{ marginBottom: 20 }}>
+        <div style={{ fontSize: 20, fontWeight: 800, color: "#1e293b" }}>Reminders & Follow-Ups</div>
+        <div style={{ color: "#64748b", fontSize: 13 }}>Automated WhatsApp messages for your patients</div>
+      </div>
+
+      {/* Auto jobs */}
+      <div style={{ background: "white", borderRadius: 16, padding: 20, marginBottom: 20, border: "1px solid #e2e8f0" }}>
+        <div style={{ fontWeight: 700, color: "#1e293b", fontSize: 14, marginBottom: 14 }}>⚙️ Automated Jobs Running</div>
+        {[
+          { time: "8:00am daily", action: "Send 24-hour appointment reminders", icon: "🔔", next: "Tomorrow 8:00am" },
+          { time: "9:00am daily", action: "Send post-visit follow-ups", icon: "💊", next: "Tomorrow 9:00am" },
+          { time: "10:00am daily", action: "Send no-show follow-ups", icon: "❓", next: "Tomorrow 10:00am" },
+        ].map((j, i) => (
+          <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderBottom: i < 2 ? "1px solid #f1f5f9" : "none" }}>
+            <div style={{ width: 38, height: 38, borderRadius: 10, background: "#f0fdf4", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>{j.icon}</div>
+            <div style={{ flex: 1 }}>
+              <div style={{ color: "#1e293b", fontSize: 13, fontWeight: 600 }}>{j.action}</div>
+              <div style={{ color: "#64748b", fontSize: 11, marginTop: 1 }}>🕐 {j.time} • Next: {j.next}</div>
+            </div>
+            <Badge text="● Active" color="#16a34a" bg="#f0fdf4" />
+          </div>
+        ))}
+      </div>
+
+      {/* Reminder log */}
+      <div style={{ fontWeight: 700, color: "#1e293b", fontSize: 14, marginBottom: 12 }}>Recent Reminder Log</div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        {reminders.map(r => (
+          <div key={r.id} style={{ background: "white", borderRadius: 14, padding: "16px 18px", border: "1px solid #e2e8f0" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <Avatar name={r.patient} size={36} color="#7c3aed" />
+                <div>
+                  <div style={{ fontWeight: 700, color: "#1e293b", fontSize: 13 }}>{r.patient}</div>
+                  <div style={{ color: "#64748b", fontSize: 11 }}>{r.phone} • {r.type}</div>
+                </div>
+              </div>
+              <Badge
+                text={r.status === "delivered" ? "✓ Delivered" : "⏳ Pending"}
+                color={reminderColor(r.status)}
+                bg={r.status === "delivered" ? "#f0fdf4" : "#fffbeb"}
+              />
+            </div>
+            <div style={{ background: "#f8fafc", borderRadius: 8, padding: "8px 12px", marginBottom: 8 }}>
+              <div style={{ color: "#64748b", fontSize: 12 }}>
+                Hi <strong>{r.patient}</strong>, reminder for your appointment on <strong>{r.apt}</strong> at Klinik Demo. Reply CONFIRM or CANCEL.
+              </div>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div style={{ color: "#94a3b8", fontSize: 11 }}>🕐 {r.time}</div>
+              {r.status === "pending" && !sent.includes(r.id) && (
+                <button onClick={() => sendReminder(r.id)} disabled={sending === r.id}
+                  style={{ background: "#2563eb", color: "white", border: "none", borderRadius: 8, padding: "5px 12px", cursor: sending === r.id ? "not-allowed" : "pointer", fontSize: 11, fontWeight: 700 }}>
+                  {sending === r.id ? "Sending..." : "📨 Send Now"}
+                </button>
+              )}
+              {sent.includes(r.id) && <span style={{ color: "#16a34a", fontSize: 11, fontWeight: 700 }}>✅ Sent!</span>}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── MAIN APP ─────────────────────────────────────────────────────────────────
+export default function App() {
+  const [loggedIn, setLoggedIn] = useState(false);
+  const [activePage, setActivePage] = useState("dashboard");
+  const [collapsed, setCollapsed] = useState(false);
+
+  if (!loggedIn) return <LoginPage onLogin={() => setLoggedIn(true)} />;
+
+  const pages = {
+    dashboard: <DashboardHome setActive={setActivePage} />,
+    appointments: <Appointments />,
+    inbox: <Inbox />,
+    patients: <Patients />,
+    reminders: <Reminders />,
+  };
+
+  return (
+    <div style={{ display: "flex", height: "100vh", fontFamily: "'Segoe UI', sans-serif", background: "#f8fafc", overflow: "hidden" }}>
+      <Sidebar active={activePage} setActive={setActivePage} onLogout={() => setLoggedIn(false)} collapsed={collapsed} />
+
+      <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+        {/* Top bar */}
+        <div style={{ background: "white", padding: "0 20px", height: 56, display: "flex", alignItems: "center", justifyContent: "space-between", borderBottom: "1px solid #e2e8f0", flexShrink: 0 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <button onClick={() => setCollapsed(!collapsed)} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 18, color: "#64748b" }}>☰</button>
+            <div style={{ color: "#1e293b", fontWeight: 700, fontSize: 15 }}>
+              {NAV.find(n => n.id === activePage)?.icon} {NAV.find(n => n.id === activePage)?.label}
+            </div>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <div style={{ background: "#f0fdf4", color: "#16a34a", padding: "4px 12px", borderRadius: 20, fontSize: 11, fontWeight: 700, border: "1px solid #86efac" }}>🤖 AI Active</div>
+            <div style={{ width: 34, height: 34, borderRadius: "50%", background: "#2563eb", display: "flex", alignItems: "center", justifyContent: "center", color: "white", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>A</div>
+          </div>
+        </div>
+
+        {/* Page content */}
+        <div style={{ flex: 1, overflow: "hidden", display: "flex", flexDirection: "column" }}>
+          {pages[activePage]}
+        </div>
+      </div>
+    </div>
+  );
+}
